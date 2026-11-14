@@ -1,0 +1,58 @@
+@startuml 活动图-签到与释放竞争
+' ============================================================
+' 系统设计 · 3.3 控制流设计
+' 图 3-9 签到与超时释放的竞争控制流（UC-10 / UC-11）
+' ============================================================
+title 图 3-9  签到与超时自动释放的竞争控制流（UC-10 / UC-11）
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam shadowing false
+skinparam ActivityFontSize 11
+skinparam ArrowFontSize 10
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #6C757D
+skinparam ActivityDiamondBackgroundColor #FFF9E6
+skinparam ActivityDiamondBorderColor #B08968
+skinparam wrapWidth 220
+
+start
+fork
+  :签到请求到达\n（点击签到 / 扫码）;
+fork again
+  :释放任务扫描到该预约\n（ACTIVE 且开始后 10 分钟无签到）;
+end fork
+:两条控制流竞争同一预约;
+:数据库 SELECT … FOR UPDATE\n锁定该预约行（串行化）;
+if (哪条控制流先获得行锁？) then (签到请求先)
+  :校验：归属本人、状态 ACTIVE、\n在签到窗内、教室匹配、凭证有效;
+  if (校验通过？) then (是)
+    :写签到记录（重复签到返回首次时间）;
+    :预约状态 → IN_USE;
+    :提交事务;
+    :返回 200 与签到时间;
+    stop
+  else (否)
+    :返回 410 CHECK_IN_WINDOW_CLOSED\n或 409 INVALID_STATE_TRANSITION;
+    stop
+  endif
+else (释放任务先)
+  :复核：状态仍为 ACTIVE 且无有效签到;
+  if (条件成立？) then (是)
+    :预约状态 → AUTO_RELEASED\n释放教室时段;
+    :生成违约记录 + 重算信用\n（违约累计 ≥ 3 次设 14 天限制）;
+    :提交事务（含 Outbox 通知事件）;
+    :写任务运行日志;
+    stop
+  else (否)
+    :跳过该预约\n（已被签到 / 取消 / 已释放）;
+    :写任务运行日志;
+    stop
+  endif
+endif
+
+legend right
+  两条路径通过“行锁 + 状态守卫”串行化：
+  先提交者改变预约状态，后到者校验失败后放弃。
+  释放任务以“预约号 + 日期”幂等，
+  下一轮扫描不会重复记违约；签到重复请求返回首次签到时间。
+endlegend
+@enduml

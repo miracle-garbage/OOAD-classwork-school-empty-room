@@ -1,0 +1,66 @@
+@startuml 状态图-预约
+' ============================================================
+' 系统设计 · 3.3 控制流设计
+' 图 3-8 预约状态机
+' ============================================================
+title 图 3-8  预约状态机（8 个状态，所有迁移经领域方法执行）
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam shadowing false
+skinparam state {
+  BackgroundColor #FFFFFF
+  BorderColor #6C757D
+  FontSize 11
+  AttributeFontSize 10
+}
+skinparam ArrowColor #495057
+skinparam ArrowFontColor #343A40
+skinparam ArrowFontSize 10
+hide empty description
+
+state "待审批\nPENDING_APPROVAL" as PENDING
+state "待补充\nPENDING_SUPPLEMENT" as SUPPLEMENT
+state "已生效\nACTIVE" as ACTIVE
+state "使用中\nIN_USE" as INUSE
+state "已完成\nCOMPLETED" as DONE #E7F7F0
+state "已取消\nCANCELLED" as CANCEL #F1F3F5
+state "已驳回\nREJECTED" as REJECT #FBEAE8
+state "已自动释放\nAUTO_RELEASED" as AUTO #FBEAE8
+
+[*] --> PENDING : 需审批类提交\n生成凭证 / 占用时段
+[*] --> ACTIVE : 即时类提交\n生成凭证 / 占用时段
+PENDING --> ACTIVE : 审批通过 / 调整后通过\n[资源复核通过]
+PENDING --> SUPPLEMENT : 退回补充\n[保留时段 24 小时]
+PENDING --> REJECT : 驳回 [理由必填]\n释放时段
+SUPPLEMENT --> PENDING : 补交材料\n[材料齐备]
+SUPPLEMENT --> REJECT : 逾期未补交\n自动驳回 / 释放时段
+PENDING --> CANCEL : 用户取消
+SUPPLEMENT --> CANCEL : 用户取消
+ACTIVE --> INUSE : 签到\n[签到窗内 / 凭证有效 / 教室匹配]
+ACTIVE --> CANCEL : 取消\n[开始前 30 分钟免费，之后记违约]
+ACTIVE --> AUTO : 超时未签到\n[开始后 10 分钟仍无签到]
+ACTIVE --> PENDING : 变更（需审批类）\n重新审批
+ACTIVE --> ACTIVE : 变更（即时类）\n直接生效
+INUSE --> DONE : 到达结束时间\n释放时段
+
+DONE --> [*]
+CANCEL --> [*]
+REJECT --> [*]
+AUTO --> [*]
+
+note right of PENDING
+  并发写入以 version / If-Match 控制：
+  后写者收到 409 VERSION_CONFLICT，
+  状态不变，可刷新后重试。
+end note
+
+note bottom of SUPPLEMENT
+  待审批与待补充状态取消不记违约；
+  已生效后取消按 BR-10 判定是否记违约。
+end note
+
+note left of AUTO
+  签到与自动释放竞争同一预约：
+  行锁 + 状态守卫，先完成迁移者生效，
+  后者读取到新状态后放弃（幂等）。
+end note
+@enduml

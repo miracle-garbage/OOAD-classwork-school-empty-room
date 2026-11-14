@@ -1,0 +1,71 @@
+@startuml 控制流-总览
+' ============================================================
+' 系统设计 · 3.3 控制流设计
+' 图 3-6 系统控制流总览
+' ============================================================
+title 图 3-6  系统控制流总览（入口 · 编排 · 事务 · 异步投递）
+skinparam defaultFontName "Noto Sans CJK SC"
+skinparam shadowing false
+skinparam componentStyle rectangle
+skinparam nodesep 20
+skinparam ranksep 30
+skinparam ArrowColor #495057
+skinparam ArrowFontColor #343A40
+skinparam ArrowFontSize 10
+skinparam rectangle {
+  BackgroundColor #FFFFFF
+  BorderColor #ADB5BD
+  FontSize 11
+}
+top to bottom direction
+
+actor "用户 / 管理员" as U
+actor "定时调度器" as SCH
+
+package "表现层 Presentation" as PRES #EAF6EE {
+  rectangle "REST 控制器\n会话 / 查询 / 预约 / 审批 / 签到" as API
+  rectangle "任务入口\n/internal/v1/jobs" as JOBENTRY
+}
+
+package "应用层 Application" as APP #FFF6E6 {
+  rectangle "鉴权 · 校验 · 幂等\nIdempotency-Key / If-Match" as GUARD
+  rectangle "用例应用服务\n认证 / 查询 / 预约 / 审批 /\n签到 / 释放 / 管理" as SVC
+  rectangle "ReservationPolicy 规则链\n时间窗 / 容量 / 冲突 / 信用 /\n在途 / 材料" as POLICY
+}
+
+package "领域层 Domain" as DOM #EDF2FF {
+  rectangle "领域对象\n预约 · 预约凭证 · 信用信息\n状态迁移与业务不变式" as ENTITY
+}
+
+package "基础设施层 Infrastructure" as INFRA #F3F0FF {
+  rectangle "ReservationRepository\n幂等记录 · 区间排除约束" as REPO
+  rectangle "外部适配器\nIdentity / Schedule / AccessControl" as ADP
+  rectangle "OutboxEvent 表\nOutbox 投递器" as OUTBOX
+}
+
+database "关系数据库" as DB
+cloud "外部系统\nSSO · 教务 · 消息 · 门禁" as EXT
+
+U --> API : 命令 / 查询
+SCH --> JOBENTRY : 周期触发
+API --> GUARD
+JOBENTRY --> GUARD
+GUARD --> SVC : 已鉴权的命令 / 查询
+SVC --> POLICY : UC-04 写前校验
+POLICY ..> ADP : 课表只读查询
+SVC --> ENTITY : 调用领域方法
+SVC --> REPO : 保存 / 查询
+SVC ..> OUTBOX : 同事务写通知事件
+REPO --> DB
+ADP --> EXT
+OUTBOX ..> EXT : 提交后异步投递\n失败重试 / 告警
+
+legend right
+  实线 = 同步调用
+  虚线 = 端口调用 / 异步投递
+  本地事务边界：应用服务开启事务，覆盖领域
+  状态变更、仓储写入与 OutboxEvent 写入；
+  外部 HTTP 调用（课表、认证）在事务外完成。
+  通知失败不回滚预约、审批或释放结果。
+endlegend
+@enduml

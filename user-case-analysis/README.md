@@ -22,7 +22,7 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `../class-private/（6）组-分析设计报告.docx` | **Word 交付物（正式提交版）**：完整分析设计报告，含用况图、核心用况文档、活动图、类图、包图、接口与顺序图（位于被 `.gitignore` 排除的 `class-private/`，不随本目录提交） |
+| `../class-private/（6）组-分析设计报告.docx` | **Word 交付物（正式提交版）**：完整分析设计报告，含用况图、核心用况文档、活动图、类图、包图、接口与顺序图、人机界面设计与控制流设计（位于被 `.gitignore` 排除的 `class-private/`，不随本目录提交） |
 | `用况分析.md` | 主报告：作业要求识别 → 需求说明 → 用况模型 → 核心用况文档 → 活动图 → 后续衔接 |
 | `diagrams/use-case-diagram.puml` | 用况图源文件（PlantUML） |
 | `diagrams/activity-uc03-submit-reservation.puml` | 活动图：UC-03 提交预约申请 |
